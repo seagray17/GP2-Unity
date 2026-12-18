@@ -1,0 +1,1011 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>와일드 크래프트 RPG - 생존과 사냥</title>
+<style>
+  * { box-sizing: border-box; user-select: none; margin: 0; padding: 0; font-family: 'Malgun Gothic', sans-serif; }
+  body { background-color: #121417; color: #e9ecef; display: flex; justify-content: center; align-items: center; height: 100vh; overflow: hidden; }
+  #game-wrapper { position: relative; width: 960px; height: 640px; border: 3px solid #343a40; border-radius: 12px; overflow: hidden; box-shadow: 0 12px 32px rgba(0,0,0,0.8); background: #1e2227; }
+  
+  /* 화면 전환 */
+  .screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: none; flex-direction: column; justify-content: center; align-items: center; }
+  .screen.active { display: flex; }
+
+  /* 타이틀 화면 */
+  #title-screen { background: radial-gradient(circle at center, #2b3a2e 0%, #141a15 100%); text-align: center; padding: 40px; }
+  #title-screen h1 { font-size: 48px; color: #ffd43b; text-shadow: 0 4px 10px rgba(0,0,0,0.6); margin-bottom: 16px; letter-spacing: 2px; }
+  #title-screen p.subtitle { font-size: 18px; color: #adb5bd; margin-bottom: 30px; }
+  .goal-box { background: rgba(0, 0, 0, 0.55); border: 2px solid #51cf66; border-radius: 10px; padding: 20px 30px; max-width: 640px; margin-bottom: 36px; text-align: left; line-height: 1.7; }
+  .goal-box h3 { color: #51cf66; margin-bottom: 8px; font-size: 20px; }
+  .goal-box ul { margin-left: 20px; color: #dee2e6; font-size: 15px; }
+  .btn-primary { background: linear-gradient(180deg, #40c057 0%, #2b8a3e 100%); color: white; border: none; padding: 16px 48px; font-size: 22px; font-weight: bold; border-radius: 8px; cursor: pointer; box-shadow: 0 4px 12px rgba(64,192,87,0.4); transition: transform 0.1s, filter 0.1s; }
+  .btn-primary:hover { filter: brightness(1.1); transform: translateY(-2px); }
+  .btn-primary:active { transform: translateY(1px); }
+
+  /* 플레이 화면 */
+  #play-screen { display: none; position: relative; }
+  #play-screen.active { display: block; }
+  canvas { display: block; background: #2d4c2b; cursor: crosshair; }
+
+  /* 상단 HUD */
+  #top-hud { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; justify-content: space-between; pointer-events: none; }
+  .hud-card { background: rgba(20, 22, 26, 0.85); border: 1px solid #495057; border-radius: 8px; padding: 10px 14px; pointer-events: auto; backdrop-filter: blur(4px); }
+  .stat-row { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; font-size: 14px; }
+  .bar-bg { width: 140px; height: 14px; background: #343a40; border-radius: 7px; overflow: hidden; border: 1px solid #212529; }
+  .bar-fill { height: 100%; transition: width 0.15s; }
+  #hp-bar { background: #fa5252; width: 100%; }
+  #mp-bar { background: #339af0; width: 100%; }
+  #exp-bar { background: #fcc419; width: 0%; }
+  .zone-badge { font-size: 16px; font-weight: bold; color: #ffd43b; display: flex; align-items: center; gap: 8px; }
+  .goal-tracker { font-size: 13px; color: #69db7c; margin-top: 4px; }
+
+  /* 하단 액션 및 패널 버튼 */
+  #bottom-hud { position: absolute; bottom: 12px; left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: flex-end; pointer-events: none; }
+  .skill-bar { display: flex; gap: 8px; background: rgba(20, 22, 26, 0.88); padding: 8px 12px; border-radius: 10px; border: 1px solid #495057; pointer-events: auto; }
+  .skill-slot { width: 64px; height: 64px; background: #2b3035; border: 2px solid #495057; border-radius: 8px; display: flex; flex-direction: column; justify-content: center; align-items: center; cursor: pointer; position: relative; transition: border-color 0.15s; }
+  .skill-slot:hover { border-color: #ffd43b; }
+  .skill-slot.locked { opacity: 0.45; cursor: not-allowed; }
+  .skill-key { position: absolute; top: 3px; left: 5px; font-size: 11px; color: #adb5bd; font-weight: bold; }
+  .skill-lv { position: absolute; bottom: 3px; right: 5px; font-size: 11px; color: #ffd43b; font-weight: bold; }
+  .skill-icon { font-size: 22px; margin-bottom: 2px; }
+  .skill-name { font-size: 11px; color: #f8f9fa; }
+  .cd-overlay { position: absolute; inset: 0; background: rgba(0,0,0,0.7); border-radius: 6px; display: none; justify-content: center; align-items: center; font-size: 14px; font-weight: bold; color: #fff; }
+
+  .menu-buttons { display: flex; gap: 8px; pointer-events: auto; }
+  .btn-panel { background: #343a40; color: #f8f9fa; border: 1px solid #6c757d; padding: 10px 14px; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: bold; position: relative; }
+  .btn-panel:hover { background: #495057; }
+  .badge-dot { position: absolute; top: -5px; right: -5px; background: #fa5252; color: white; font-size: 11px; width: 18px; height: 18px; border-radius: 50%; display: none; justify-content: center; align-items: center; }
+
+  /* 모달 패널 (스킬, 제작, 지역이동) */
+  .modal-panel { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 440px; background: rgba(24, 27, 32, 0.96); border: 2px solid #868e96; border-radius: 12px; padding: 20px; display: none; z-index: 20; box-shadow: 0 10px 30px rgba(0,0,0,0.9); }
+  .modal-panel.open { display: block; }
+  .modal-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #495057; padding-bottom: 10px; margin-bottom: 14px; }
+  .modal-header h3 { color: #ffd43b; font-size: 18px; }
+  .btn-close { background: none; border: none; color: #adb5bd; font-size: 20px; cursor: pointer; }
+  .list-item { background: #2b3035; border: 1px solid #495057; border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+  .item-info h4 { font-size: 15px; color: #f8f9fa; margin-bottom: 4px; }
+  .item-info p { font-size: 12px; color: #adb5bd; }
+  .btn-action { background: #228be6; color: white; border: none; padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: bold; }
+  .btn-action:disabled { background: #495057; color: #868e96; cursor: not-allowed; }
+  .btn-action.craft { background: #f59f00; color: #212529; }
+  .btn-action.craft:disabled { background: #495057; color: #868e96; }
+
+  /* 로그 창 */
+  #log-box { position: absolute; bottom: 92px; left: 12px; width: 320px; height: 95px; background: rgba(0,0,0,0.55); border-radius: 8px; padding: 8px 10px; font-size: 12px; color: #dee2e6; overflow-y: hidden; pointer-events: none; display: flex; flex-direction: column; justify-content: flex-end; }
+  .log-line { margin-top: 3px; text-shadow: 1px 1px 2px #000; }
+
+  /* 결말 화면 */
+  #ending-screen { background: rgba(15, 18, 22, 0.94); text-align: center; padding: 40px; z-index: 30; }
+  #ending-title { font-size: 46px; margin-bottom: 16px; }
+  #ending-desc { font-size: 18px; color: #ced4da; max-width: 560px; line-height: 1.6; margin-bottom: 24px; }
+  .stats-summary { background: #212529; border: 1px solid #495057; border-radius: 10px; padding: 18px 30px; margin-bottom: 30px; text-align: left; font-size: 15px; line-height: 1.8; }
+</style>
+</head>
+<body>
+
+<div id="game-wrapper">
+  <!-- 1. 타이틀 화면 -->
+  <div id="title-screen" class="screen active">
+    <h1>⚔️ 와일드 크래프트 RPG</h1>
+    <p class="subtitle">클릭 이동 · 상자 파밍 · 장비 제작 · 스킬 육성 · 보스 토벌</p>
+    <div class="goal-box">
+      <h3>🎯 게임 목표 및 승리 조건</h3>
+      <p><strong>[제한 시간 180초 & 체력 0 도달 전]</strong> 조건 하에 <strong>[심연의 숲]의 보스 '거대 늑대왕'을 처치</strong>하면 승리합니다!</p>
+      <ul>
+        <li><strong>이동 및 상호작용:</strong> 바닥을 마우스 좌클릭하여 이동하고, 보물 상자를 클릭해 재료를 획득하세요.</li>
+        <li><strong>전투 및 스킬:</strong> 야생동물을 클릭해 평타 공격을 가하고, <code>Q / W / E</code> 키로 스킬을 사용하세요.</li>
+        <li><strong>성장 및 제작:</strong> 레벨업 시 스킬 포인트를 투자하고, 모은 재료로 무기/방어구를 제작하세요.</li>
+      </ul>
+    </div>
+    <button class="btn-primary" onclick="startGame()">모험 시작하기</button>
+  </div>
+
+  <!-- 2. 플레이 화면 -->
+  <div id="play-screen" class="screen">
+    <canvas id="gameCanvas" width="960" height="640"></canvas>
+
+    <!-- 상단 HUD -->
+    <div id="top-hud">
+      <div class="hud-card">
+        <div class="stat-row">
+          <strong style="width:45px; color:#ff6b6b;">HP</strong>
+          <div class="bar-bg"><div id="hp-bar" class="bar-fill"></div></div>
+          <span id="hp-text">100/100</span>
+        </div>
+        <div class="stat-row">
+          <strong style="width:45px; color:#4dabf7;">MP</strong>
+          <div class="bar-bg"><div id="mp-bar" class="bar-fill"></div></div>
+          <span id="mp-text">60/60</span>
+        </div>
+        <div class="stat-row" style="margin-bottom:0;">
+          <strong style="width:45px; color:#ffd43b;">LV.<span id="lv-text">1</span></strong>
+          <div class="bar-bg"><div id="exp-bar" class="bar-fill"></div></div>
+          <span id="exp-text">0/30</span>
+        </div>
+      </div>
+
+      <div class="hud-card" style="text-align:center;">
+        <div class="zone-badge">📍 현재 지역: <span id="zone-name">평화로운 초원</span></div>
+        <div class="goal-tracker" id="goal-status">목표: 장비를 갖추고 [심연의 숲] 늑대왕 처치</div>
+        <div style="font-size:13px; color:#ffa8a8; margin-top:4px;">⏳ 남은 시간: <strong id="timer-text">180</strong>초</div>
+      </div>
+
+      <div class="hud-card" style="font-size:13px; line-height:1.6;">
+        <div>⚔️ 공격력: <strong id="stat-atk">12</strong> | 🛡️ 방어력: <strong id="stat-def">2</strong></div>
+        <div>🪵 목재: <strong id="mat-wood">0</strong> | 🪨 철광석: <strong id="mat-iron">0</strong> | 🥩 가죽: <strong id="mat-leather">0</strong></div>
+        <div style="color:#ffd43b;">✨ 남은 스킬 포인트: <strong id="stat-sp">1</strong></div>
+      </div>
+    </div>
+
+    <!-- 전투 및 획득 로그 -->
+    <div id="log-box"></div>
+
+    <!-- 하단 스킬바 및 메뉴 -->
+    <div id="bottom-hud">
+      <div class="skill-bar">
+        <div class="skill-slot" onclick="useSkill(0)" id="slot-0">
+          <span class="skill-key">Q</span>
+          <span class="skill-icon">💥</span>
+          <span class="skill-name">강타</span>
+          <span class="skill-lv" id="sk-lv-0">Lv.1</span>
+          <div class="cd-overlay" id="cd-0"></div>
+        </div>
+        <div class="skill-slot locked" onclick="useSkill(1)" id="slot-1">
+          <span class="skill-key">W</span>
+          <span class="skill-icon">🌪️</span>
+          <span class="skill-name">회전베기</span>
+          <span class="skill-lv" id="sk-lv-1">Lv.0</span>
+          <div class="cd-overlay" id="cd-1"></div>
+        </div>
+        <div class="skill-slot locked" onclick="useSkill(2)" id="slot-2">
+          <span class="skill-key">E</span>
+          <span class="skill-icon">💚</span>
+          <span class="skill-name">응급치유</span>
+          <span class="skill-lv" id="sk-lv-2">Lv.0</span>
+          <div class="cd-overlay" id="cd-2"></div>
+        </div>
+      </div>
+
+      <div class="menu-buttons">
+        <button class="btn-panel" onclick="toggleModal('skill-modal')">
+          📘 스킬 찍기 <span class="badge-dot" id="sp-badge">1</span>
+        </button>
+        <button class="btn-panel" onclick="toggleModal('craft-modal')">
+          🔨 장비 제작
+        </button>
+        <button class="btn-panel" onclick="toggleModal('map-modal')">
+          🗺️ 지역 이동
+        </button>
+      </div>
+    </div>
+
+    <!-- 모달 1: 스킬 찍기 -->
+    <div id="skill-modal" class="modal-panel">
+      <div class="modal-header">
+        <h3>📘 스킬 육성 (보유 포인트: <span id="modal-sp">1</span>)</h3>
+        <button class="btn-close" onclick="toggleModal('skill-modal')">✖</button>
+      </div>
+      <div id="skill-list"></div>
+    </div>
+
+    <!-- 모달 2: 장비 제작 -->
+    <div id="craft-modal" class="modal-panel">
+      <div class="modal-header">
+        <h3>🔨 장비 제작소</h3>
+        <button class="btn-close" onclick="toggleModal('craft-modal')">✖</button>
+      </div>
+      <div id="craft-list"></div>
+    </div>
+
+    <!-- 모달 3: 지역 이동 -->
+    <div id="map-modal" class="modal-panel">
+      <div class="modal-header">
+        <h3>🗺️ 월드맵 - 지역 이동</h3>
+        <button class="btn-close" onclick="toggleModal('map-modal')">✖</button>
+      </div>
+      <div id="map-list"></div>
+    </div>
+  </div>
+
+  <!-- 3. 결말 화면 -->
+  <div id="ending-screen" class="screen">
+    <h1 id="ending-title">🏆 토벌 성공!</h1>
+    <p id="ending-desc">심연의 숲을 지배하던 거대 늑대왕을 쓰러뜨리고 평화를 되찾았습니다!</p>
+    <div class="stats-summary" id="ending-stats"></div>
+    <button class="btn-primary" onclick="resetToTitle()">타이틀로 돌아가기</button>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+// 게임 상태 데이터
+let gameState = 'TITLE';
+let timeLeft = 180;
+let timerInterval = null;
+let animFrameId = null;
+let lastFrameTime = 0;
+let pendingTimers = [];
+
+function registerTimeout(fn, delay) {
+  const id = setTimeout(() => {
+    pendingTimers = pendingTimers.filter(t => t !== id);
+    fn();
+  }, delay);
+  pendingTimers.push(id);
+  return id;
+}
+
+function clearAllTimers() {
+  pendingTimers.forEach(id => clearTimeout(id));
+  pendingTimers = [];
+}
+
+const player = {
+  x: 480, y: 320, tx: 480, ty: 320, radius: 18, speed: 205,
+  lv: 1, exp: 0, maxExp: 30, sp: 1,
+  hp: 100, maxHp: 100, mp: 60, maxMp: 60,
+  baseAtk: 12, baseDef: 2,
+  weaponAtk: 0, armorDef: 0, armorHp: 0,
+  mats: { wood: 0, iron: 0, leather: 0 },
+  targetEnemy: null,
+  targetChest: null,
+  atkCooldown: 0,
+  kills: 0,
+  craftedCount: 0
+};
+
+const skills = [
+  { id: 0, key: 'Q', name: '강타', icon: '💥', lv: 1, maxLv: 5, mpCost: 12, cd: 3.0, curCd: 0, desc: '대상에게 강력한 단일 피해를 입힙니다.' },
+  { id: 1, key: 'W', name: '회전베기', icon: '🌪️', lv: 0, maxLv: 5, mpCost: 20, cd: 5.0, curCd: 0, desc: '주변 모든 야생동물에게 범위 피해를 입힙니다.' },
+  { id: 2, key: 'E', name: '응급치유', icon: '💚', lv: 0, maxLv: 5, mpCost: 18, cd: 7.0, curCd: 0, desc: '자신의 체력을 즉시 회복합니다.' }
+];
+
+const recipes = [
+  { id: 'w1', name: '단단한 나무 창', type: 'weapon', atk: 10, cost: { wood: 3, iron: 0, leather: 1 }, crafted: false },
+  { id: 'a1', name: '야수 가죽 갑옷', type: 'armor', def: 5, hp: 40, cost: { wood: 1, iron: 0, leather: 3 }, crafted: false },
+  { id: 'w2', name: '강철 사냥검', type: 'weapon', atk: 24, cost: { wood: 2, iron: 4, leather: 2 }, crafted: false },
+  { id: 'a2', name: '철제 판금 흉갑', type: 'armor', def: 12, hp: 90, cost: { wood: 0, iron: 5, leather: 3 }, crafted: false }
+];
+
+const zones = [
+  {
+    id: 0, name: '평화로운 초원', bg: '#2d4c2b', recLv: 1,
+    desc: '초보 모험가를 위한 초원. 토끼와 멧돼지, 나무 상자가 많습니다.',
+    animals: [
+      { name: '야생 토끼', icon: '🐇', hp: 35, maxHp: 35, atk: 5, exp: 15, drop: 'leather', color: '#f8f9fa', radius: 16, speed: 78 },
+      { name: '성난 멧돼지', icon: '🐗', hp: 65, maxHp: 65, atk: 11, exp: 28, drop: 'leather', color: '#8d6e63', radius: 20, speed: 90 }
+    ]
+  },
+  {
+    id: 1, name: '바위 협곡', bg: '#494540', recLv: 2,
+    desc: '철광석 상자와 사나운 회색 늑대가 출몰하는 거친 협곡입니다.',
+    animals: [
+      { name: '회색 늑대', icon: '🐺', hp: 110, maxHp: 110, atk: 18, exp: 45, drop: 'iron', color: '#adb5bd', radius: 21, speed: 114 },
+      { name: '불곰', icon: '🐻', hp: 170, maxHp: 170, atk: 25, exp: 70, drop: 'iron', color: '#5c4033', radius: 25, speed: 84 }
+    ]
+  },
+  {
+    id: 2, name: '심연의 숲', bg: '#1b2836', recLv: 4,
+    desc: '최종 목표 [거대 늑대왕]이 도사리고 있는 어두운 숲입니다.',
+    animals: [
+      { name: '그림자 늑대', icon: '🐕‍🦺', hp: 140, maxHp: 140, atk: 24, exp: 60, drop: 'iron', color: '#495057', radius: 21, speed: 120 },
+      { name: '거대 늑대왕 (BOSS)', icon: '👑', hp: 420, maxHp: 420, atk: 38, exp: 200, drop: 'boss', color: '#e03131', radius: 34, speed: 102, isBoss: true }
+    ]
+  }
+];
+
+let currentZone = 0;
+let entities = [];
+let chests = [];
+let effects = [];
+
+function addLog(msg, color = '#dee2e6') {
+  const box = document.getElementById('log-box');
+  const line = document.createElement('div');
+  line.className = 'log-line';
+  line.style.color = color;
+  line.textContent = msg;
+  box.appendChild(line);
+  while (box.children.length > 5) box.removeChild(box.firstChild);
+}
+
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+function startGame() {
+  clearAllTimers();
+  timeLeft = 180;
+  player.x = 480; player.y = 320; player.tx = 480; player.ty = 320;
+  player.lv = 1; player.exp = 0; player.maxExp = 30; player.sp = 1;
+  player.baseAtk = 12; player.baseDef = 2;
+  player.weaponAtk = 0; player.armorDef = 0; player.armorHp = 0;
+  player.maxHp = 100; player.hp = 100;
+  player.maxMp = 60; player.mp = 60;
+  player.mats = { wood: 0, iron: 0, leather: 0 };
+  player.targetEnemy = null; player.targetChest = null;
+  player.atkCooldown = 0;
+  player.kills = 0; player.craftedCount = 0;
+
+  skills[0].lv = 1; skills[1].lv = 0; skills[2].lv = 0;
+  skills.forEach(s => s.curCd = 0);
+  recipes.forEach(r => r.crafted = false);
+
+  document.getElementById('log-box').innerHTML = '';
+  addLog('모험을 시작합니다! 바닥을 클릭해 이동하고 상자를 여세요.', '#69db7c');
+
+  loadZone(0);
+  updateUI();
+  showScreen('play-screen');
+  gameState = 'PLAY';
+
+  if (timerInterval) clearInterval(timerInterval);
+  timerInterval = setInterval(() => {
+    if (gameState !== 'PLAY') return;
+    timeLeft--;
+    player.mp = Math.min(player.maxMp, player.mp + 2);
+    if (timeLeft <= 0) {
+      endGame(false, '제한 시간 180초가 모두 경과하여 토벌에 실패했습니다.');
+    }
+    updateUI();
+  }, 1000);
+
+  if (animFrameId) cancelAnimationFrame(animFrameId);
+  lastFrameTime = performance.now();
+  animFrameId = requestAnimationFrame(gameLoop);
+}
+
+function resetToTitle() {
+  clearAllTimers();
+  gameState = 'TITLE';
+  showScreen('title-screen');
+}
+
+function endGame(isWin, reason) {
+  if (gameState === 'ENDING') return;
+  gameState = 'ENDING';
+  clearAllTimers();
+  if (timerInterval) clearInterval(timerInterval);
+  if (animFrameId) cancelAnimationFrame(animFrameId);
+  document.querySelectorAll('.modal-panel').forEach(m => m.classList.remove('open'));
+
+  const titleEl = document.getElementById('ending-title');
+  titleEl.textContent = isWin ? '🏆 토벌 성공! (게임 클리어)' : '💀 토벌 실패...';
+  titleEl.style.color = isWin ? '#ffd43b' : '#ff6b6b';
+
+  document.getElementById('ending-desc').textContent = reason;
+  document.getElementById('ending-stats').innerHTML = `
+    <div>• 최종 달성 레벨: <strong>Lv.${player.lv}</strong></div>
+    <div>• 처치한 야생동물: <strong>${player.kills}마리</strong></div>
+    <div>• 제작한 장비 수: <strong>${player.craftedCount}개</strong></div>
+    <div>• 남은 제한 시간: <strong>${timeLeft}초</strong></div>
+  `;
+  showScreen('ending-screen');
+}
+
+function loadZone(zoneIdx) {
+  clearAllTimers();
+  currentZone = zoneIdx;
+  const z = zones[zoneIdx];
+  player.x = 480; player.y = 320; player.tx = 480; player.ty = 320;
+  player.targetEnemy = null; player.targetChest = null;
+  entities = [];
+  chests = [];
+  effects = [];
+
+  const chestCount = zoneIdx === 2 ? 2 : 4;
+  for (let i = 0; i < chestCount; i++) {
+    spawnChest();
+  }
+
+  if (zoneIdx === 2) {
+    spawnAnimal(z.animals[0]);
+    spawnAnimal(z.animals[0]);
+    spawnAnimal(z.animals[1], true);
+  } else {
+    for (let i = 0; i < 5; i++) {
+      const template = z.animals[i % z.animals.length];
+      spawnAnimal(template);
+    }
+  }
+
+  addLog(`[${z.name}] 지역으로 이동했습니다.`, '#ffd43b');
+  updateUI();
+}
+
+function spawnChest() {
+  chests.push({
+    x: 100 + Math.random() * 760,
+    y: 120 + Math.random() * 400,
+    radius: 18,
+    opened: false
+  });
+}
+
+function spawnAnimal(template, isBoss = false) {
+  let x, y;
+  let attempts = 0;
+  do {
+    x = 90 + Math.random() * 780;
+    y = 110 + Math.random() * 420;
+    attempts++;
+  } while (Math.hypot(x - player.x, y - player.y) < 160 && attempts < 30);
+
+  entities.push({
+    ...template,
+    x: isBoss ? 480 : x,
+    y: isBoss ? 150 : y,
+    hp: template.maxHp,
+    aiTimer: Math.random() * 2,
+    vx: 0, vy: 0,
+    atkCd: 0
+  });
+}
+
+// 마우스 클릭 이벤트
+canvas.addEventListener('mousedown', (e) => {
+  if (gameState !== 'PLAY') return;
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left;
+  const my = e.clientY - rect.top;
+
+  // 1. 야생동물 클릭 확인
+  for (let i = entities.length - 1; i >= 0; i--) {
+    const ent = entities[i];
+    if (Math.hypot(mx - ent.x, my - ent.y) <= ent.radius + 12) {
+      player.targetEnemy = ent;
+      player.targetChest = null;
+      return;
+    }
+  }
+
+  // 2. 상자 클릭 확인
+  for (let c of chests) {
+    if (!c.opened && Math.hypot(mx - c.x, my - c.y) <= c.radius + 12) {
+      player.targetChest = c;
+      player.targetEnemy = null;
+      return;
+    }
+  }
+
+  // 3. 일반 바닥 클릭 이동
+  player.targetEnemy = null;
+  player.targetChest = null;
+  player.tx = Math.max(30, Math.min(930, mx));
+  player.ty = Math.max(85, Math.min(555, my));
+  effects.push({ x: player.tx, y: player.ty, type: 'click', timer: 0.4 });
+});
+
+// 키보드 스킬 단축키 (한글/영문 키 모두 대응하도록 e.code 사용)
+window.addEventListener('keydown', (e) => {
+  if (gameState !== 'PLAY') return;
+  if (e.code === 'KeyQ') { e.preventDefault(); useSkill(0); }
+  else if (e.code === 'KeyW') { e.preventDefault(); useSkill(1); }
+  else if (e.code === 'KeyE') { e.preventDefault(); useSkill(2); }
+});
+
+function getTotalAtk() { return player.baseAtk + player.weaponAtk; }
+function getTotalDef() { return player.baseDef + player.armorDef; }
+
+function findNearestEnemy(maxRange) {
+  let nearest = null;
+  let minDist = maxRange;
+  for (let ent of entities) {
+    const d = Math.hypot(player.x - ent.x, player.y - ent.y);
+    if (d <= minDist) {
+      minDist = d;
+      nearest = ent;
+    }
+  }
+  return nearest;
+}
+
+function useSkill(idx) {
+  if (gameState !== 'PLAY') return;
+  const sk = skills[idx];
+  if (sk.lv <= 0) {
+    addLog('아직 배우지 않은 스킬입니다. [스킬 찍기]에서 투자하세요.', '#ffa8a8');
+    return;
+  }
+  if (sk.curCd > 0) return;
+  if (player.mp < sk.mpCost) {
+    addLog('마나(MP)가 부족합니다!', '#74c0fc');
+    return;
+  }
+
+  if (idx === 0) { // Q: 강타
+    // 타겟이 없거나 이미 죽었으면 사거리 내 가장 가까운 적을 자동 선택
+    if (!player.targetEnemy || !entities.includes(player.targetEnemy)) {
+      player.targetEnemy = findNearestEnemy(140);
+    }
+    if (!player.targetEnemy) {
+      addLog('강타 사거리 내에 야생동물이 없습니다!', '#ffa8a8');
+      return;
+    }
+    const dist = Math.hypot(player.x - player.targetEnemy.x, player.y - player.targetEnemy.y);
+    if (dist > 140) {
+      addLog('대상이 너무 멀리 있습니다!', '#ffa8a8');
+      return;
+    }
+    player.mp -= sk.mpCost;
+    sk.curCd = sk.cd;
+    const target = player.targetEnemy;
+    const dmg = Math.round(getTotalAtk() * (1.6 + sk.lv * 0.35));
+    effects.push({ x: target.x, y: target.y, type: 'slash', timer: 0.35 });
+    addLog(`💥 [강타] 적중! ${dmg}의 치명 피해!`, '#ffd43b');
+    damageEnemy(target, dmg, '#ffd43b');
+  } else if (idx === 1) { // W: 회전베기
+    player.mp -= sk.mpCost;
+    sk.curCd = sk.cd;
+    const dmg = Math.round(getTotalAtk() * (1.2 + sk.lv * 0.25));
+    effects.push({ x: player.x, y: player.y, type: 'whirl', timer: 0.4 });
+    // 스냅샷 배열로 순회하여 중간에 배열이 변경되어도 안전하게 처리
+    const targetsInRange = entities.filter(ent => Math.hypot(player.x - ent.x, player.y - ent.y) <= 145);
+    addLog(`🌪️ [회전베기] 시전! 주변 ${targetsInRange.length}마리에게 ${dmg} 피해!`, '#74c0fc');
+    for (let ent of targetsInRange) {
+      if (gameState !== 'PLAY') break;
+      if (entities.includes(ent)) {
+        damageEnemy(ent, dmg, '#74c0fc');
+      }
+    }
+  } else if (idx === 2) { // E: 응급치유
+    player.mp -= sk.mpCost;
+    sk.curCd = sk.cd;
+    const heal = 35 + sk.lv * 20;
+    player.hp = Math.min(player.maxHp, player.hp + heal);
+    effects.push({ x: player.x, y: player.y, type: 'heal', timer: 0.5 });
+    addLog(`💚 [응급치유] 체력을 ${heal} 회복했습니다!`, '#69db7c');
+  }
+
+  if (gameState === 'PLAY') {
+    updateUI();
+  }
+}
+
+function damageEnemy(ent, dmg, color) {
+  if (!ent || !entities.includes(ent) || gameState !== 'PLAY') return;
+  ent.hp -= dmg;
+  effects.push({ x: ent.x, y: ent.y - 20, type: 'dmg', text: `-${dmg}`, color, timer: 0.7 });
+
+  if (ent.hp <= 0) {
+    const idx = entities.indexOf(ent);
+    if (idx > -1) entities.splice(idx, 1);
+    if (player.targetEnemy === ent) player.targetEnemy = null;
+
+    player.kills++;
+    gainExp(ent.exp);
+
+    if (ent.isBoss) {
+      endGame(true, `제한 시간 내에 [심연의 숲]의 거대 늑대왕을 성공적으로 토벌했습니다!`);
+      return;
+    }
+
+    if (ent.drop === 'leather') {
+      player.mats.leather += 1;
+      addLog(`${ent.name} 처치! (+${ent.exp} EXP, 가죽 +1)`, '#a9e34b');
+    } else if (ent.drop === 'iron') {
+      player.mats.iron += 1;
+      addLog(`${ent.name} 처치! (+${ent.exp} EXP, 철광석 +1)`, '#a9e34b');
+    }
+
+    const zIdx = currentZone;
+    const z = zones[zIdx];
+    registerTimeout(() => {
+      if (gameState === 'PLAY' && currentZone === zIdx) {
+        const regularAnimals = z.animals.filter(a => !a.isBoss);
+        if (regularAnimals.length > 0) {
+          spawnAnimal(regularAnimals[Math.floor(Math.random() * regularAnimals.length)]);
+        }
+      }
+    }, 5000);
+  }
+}
+
+function gainExp(amount) {
+  player.exp += amount;
+  while (player.exp >= player.maxExp) {
+    player.exp -= player.maxExp;
+    player.lv++;
+    player.maxExp = Math.round(player.maxExp * 1.45);
+    player.sp += 1;
+    player.baseAtk += 4;
+    player.baseDef += 1;
+    player.maxHp += 25;
+    player.hp = player.maxHp;
+    player.maxMp += 10;
+    player.mp = player.maxMp;
+    addLog(`🎉 레벨 업! Lv.${player.lv} 달성! (스킬 포인트 +1 획득)`, '#ffd43b');
+  }
+}
+
+function openChest(c) {
+  c.opened = true;
+  const r = Math.random();
+  if (currentZone === 0) {
+    player.mats.wood += 2;
+    if (r > 0.5) player.mats.leather += 1;
+    addLog(`📦 보물 상자 개봉! 목재 +2 ${r > 0.5 ? ', 가죽 +1' : ''} 획득!`, '#ffd43b');
+  } else {
+    player.mats.iron += 2;
+    player.mats.wood += 1;
+    addLog(`📦 보물 상자 개봉! 철광석 +2, 목재 +1 획득!`, '#ffd43b');
+  }
+  updateUI();
+
+  const zIdx = currentZone;
+  registerTimeout(() => {
+    if (gameState === 'PLAY' && currentZone === zIdx && chests.includes(c)) {
+      c.x = 100 + Math.random() * 760;
+      c.y = 120 + Math.random() * 400;
+      c.opened = false;
+    }
+  }, 8000);
+}
+
+// 메인 루프 (실제 경과 시간 dt 기반으로 프레임 드랍/멈춤 방지)
+function gameLoop(now) {
+  if (gameState !== 'PLAY') return;
+
+  const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTime) / 1000));
+  lastFrameTime = now;
+
+  if (player.atkCooldown > 0) player.atkCooldown = Math.max(0, player.atkCooldown - dt);
+  skills.forEach(s => { if (s.curCd > 0) s.curCd = Math.max(0, s.curCd - dt); });
+
+  // 타겟 추적 (상자 또는 몬스터)
+  if (player.targetChest) {
+    if (player.targetChest.opened || !chests.includes(player.targetChest)) {
+      player.targetChest = null;
+    } else {
+      player.tx = player.targetChest.x;
+      player.ty = player.targetChest.y;
+      if (Math.hypot(player.x - player.tx, player.y - player.ty) <= 36) {
+        openChest(player.targetChest);
+        player.targetChest = null;
+        player.tx = player.x; player.ty = player.y;
+      }
+    }
+  } else if (player.targetEnemy) {
+    if (!entities.includes(player.targetEnemy)) {
+      player.targetEnemy = null;
+      player.tx = player.x;
+      player.ty = player.y;
+    } else {
+      const dist = Math.hypot(player.x - player.targetEnemy.x, player.y - player.targetEnemy.y);
+      const atkRange = player.radius + player.targetEnemy.radius + 24;
+      if (dist > atkRange) {
+        player.tx = player.targetEnemy.x;
+        player.ty = player.targetEnemy.y;
+      } else {
+        player.tx = player.x;
+        player.ty = player.y;
+        if (player.atkCooldown <= 0) {
+          player.atkCooldown = 0.85;
+          const dmg = getTotalAtk();
+          const target = player.targetEnemy;
+          effects.push({ x: target.x, y: target.y, type: 'hit', timer: 0.2 });
+          damageEnemy(target, dmg, '#ffffff');
+          if (gameState !== 'PLAY') return;
+        }
+      }
+    }
+  }
+
+  // 플레이어 이동
+  const dx = player.tx - player.x;
+  const dy = player.ty - player.y;
+  const distToTarget = Math.hypot(dx, dy);
+  if (distToTarget > 3) {
+    const step = Math.min(distToTarget, player.speed * dt);
+    player.x += (dx / distToTarget) * step;
+    player.y += (dy / distToTarget) * step;
+  }
+
+  // 야생동물 AI 이동 및 반격
+  for (let i = 0; i < entities.length; i++) {
+    const ent = entities[i];
+    if (!ent) continue;
+    if (ent.atkCd > 0) ent.atkCd = Math.max(0, ent.atkCd - dt);
+    const distP = Math.hypot(player.x - ent.x, player.y - ent.y);
+
+    if (distP < 185) {
+      if (distP > ent.radius + player.radius + 8) {
+        const moveStep = ent.speed * dt;
+        ent.x += ((player.x - ent.x) / distP) * moveStep;
+        ent.y += ((player.y - ent.y) / distP) * moveStep;
+      } else if (ent.atkCd <= 0) {
+        ent.atkCd = 1.2;
+        const taken = Math.max(1, ent.atk - getTotalDef());
+        player.hp = Math.max(0, player.hp - taken);
+        effects.push({ x: player.x, y: player.y - 24, type: 'dmg', text: `-${taken}`, color: '#ff6b6b', timer: 0.6 });
+        updateUI();
+        if (player.hp <= 0) {
+          endGame(false, `${ent.name}의 공격을 버티지 못하고 쓰러졌습니다.`);
+          return;
+        }
+      }
+    } else {
+      ent.aiTimer -= dt;
+      if (ent.aiTimer <= 0) {
+        ent.aiTimer = 1.5 + Math.random() * 2;
+        const angle = Math.random() * Math.PI * 2;
+        ent.vx = Math.cos(angle) * 42;
+        ent.vy = Math.sin(angle) * 42;
+      }
+      ent.x = Math.max(50, Math.min(910, ent.x + ent.vx * dt));
+      ent.y = Math.max(100, Math.min(540, ent.y + ent.vy * dt));
+    }
+  }
+
+  // 이펙트 타이머
+  for (let i = effects.length - 1; i >= 0; i--) {
+    effects[i].timer -= dt;
+    if (effects[i].timer <= 0) effects.splice(i, 1);
+  }
+
+  render();
+  updateCooldownUI();
+  animFrameId = requestAnimationFrame(gameLoop);
+}
+
+function render() {
+  const z = zones[currentZone];
+  ctx.fillStyle = z.bg;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // 배경 격자 장식
+  ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+  ctx.lineWidth = 1;
+  for (let x = 0; x < canvas.width; x += 48) {
+    ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height); ctx.stroke();
+  }
+  for (let y = 0; y < canvas.height; y += 48) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.width, y); ctx.stroke();
+  }
+
+  // 상자 그리기
+  for (let c of chests) {
+    if (c.opened) continue;
+    ctx.fillStyle = '#d97706';
+    ctx.fillRect(c.x - 15, c.y - 12, 30, 24);
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(c.x - 15, c.y - 12, 30, 24);
+    ctx.font = '18px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('📦', c.x, c.y + 6);
+  }
+
+  // 야생동물 그리기
+  for (let ent of entities) {
+    if (player.targetEnemy === ent) {
+      ctx.beginPath();
+      ctx.arc(ent.x, ent.y, ent.radius + 6, 0, Math.PI * 2);
+      ctx.strokeStyle = '#ff6b6b';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+
+    ctx.beginPath();
+    ctx.arc(ent.x, ent.y, ent.radius, 0, Math.PI * 2);
+    ctx.fillStyle = ent.color;
+    ctx.fill();
+
+    ctx.font = ent.isBoss ? '30px sans-serif' : '22px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(ent.icon, ent.x, ent.y + 8);
+
+    // 이름 및 체력바
+    ctx.font = 'bold 12px sans-serif';
+    ctx.fillStyle = ent.isBoss ? '#ffd43b' : '#f8f9fa';
+    ctx.fillText(ent.name, ent.x, ent.y - ent.radius - 12);
+
+    const bw = ent.isBoss ? 70 : 44;
+    ctx.fillStyle = '#212529';
+    ctx.fillRect(ent.x - bw / 2, ent.y - ent.radius - 8, bw, 5);
+    ctx.fillStyle = '#fa5252';
+    ctx.fillRect(ent.x - bw / 2, ent.y - ent.radius - 8, bw * Math.max(0, ent.hp / ent.maxHp), 5);
+  }
+
+  // 플레이어 그리기
+  ctx.beginPath();
+  ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+  ctx.fillStyle = '#339af0';
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#ffffff';
+  ctx.stroke();
+  ctx.font = '20px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('🧙', player.x, player.y + 7);
+
+  // 이펙트 그리기
+  for (let ef of effects) {
+    if (ef.type === 'click') {
+      ctx.beginPath();
+      ctx.arc(ef.x, ef.y, Math.max(1, 14 * ef.timer * 2), 0, Math.PI * 2);
+      ctx.strokeStyle = '#69db7c';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    } else if (ef.type === 'slash' || ef.type === 'hit') {
+      ctx.beginPath();
+      ctx.arc(ef.x, ef.y, ef.type === 'slash' ? 28 : 18, 0, Math.PI * 2);
+      ctx.strokeStyle = ef.type === 'slash' ? '#ffd43b' : '#ffffff';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    } else if (ef.type === 'whirl') {
+      ctx.beginPath();
+      ctx.arc(ef.x, ef.y, 135, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(116, 192, 252, 0.75)';
+      ctx.lineWidth = 6;
+      ctx.stroke();
+    } else if (ef.type === 'heal') {
+      ctx.beginPath();
+      ctx.arc(ef.x, ef.y, 35, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(105, 219, 124, 0.85)';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+    } else if (ef.type === 'dmg') {
+      ctx.font = 'bold 16px sans-serif';
+      ctx.fillStyle = ef.color;
+      ctx.fillText(ef.text, ef.x, ef.y - (0.7 - ef.timer) * 25);
+    }
+  }
+}
+
+function updateUI() {
+  document.getElementById('hp-bar').style.width = `${Math.max(0, (player.hp / player.maxHp) * 100)}%`;
+  document.getElementById('hp-text').textContent = `${player.hp}/${player.maxHp}`;
+  document.getElementById('mp-bar').style.width = `${Math.max(0, (player.mp / player.maxMp) * 100)}%`;
+  document.getElementById('mp-text').textContent = `${player.mp}/${player.maxMp}`;
+  document.getElementById('lv-text').textContent = player.lv;
+  document.getElementById('exp-bar').style.width = `${Math.min(100, (player.exp / player.maxExp) * 100)}%`;
+  document.getElementById('exp-text').textContent = `${player.exp}/${player.maxExp}`;
+
+  document.getElementById('zone-name').textContent = zones[currentZone].name;
+  document.getElementById('timer-text').textContent = timeLeft;
+
+  document.getElementById('stat-atk').textContent = getTotalAtk();
+  document.getElementById('stat-def').textContent = getTotalDef();
+  document.getElementById('mat-wood').textContent = player.mats.wood;
+  document.getElementById('mat-iron').textContent = player.mats.iron;
+  document.getElementById('mat-leather').textContent = player.mats.leather;
+  document.getElementById('stat-sp').textContent = player.sp;
+
+  const badge = document.getElementById('sp-badge');
+  if (player.sp > 0) {
+    badge.style.display = 'flex';
+    badge.textContent = player.sp;
+  } else {
+    badge.style.display = 'none';
+  }
+
+  skills.forEach((s, i) => {
+    document.getElementById(`sk-lv-${i}`).textContent = `Lv.${s.lv}`;
+    const slot = document.getElementById(`slot-${i}`);
+    if (s.lv > 0) slot.classList.remove('locked');
+    else slot.classList.add('locked');
+  });
+
+  // 열려 있는 모달만 갱신
+  if (document.getElementById('skill-modal').classList.contains('open') ||
+      document.getElementById('craft-modal').classList.contains('open') ||
+      document.getElementById('map-modal').classList.contains('open')) {
+    renderModals();
+  }
+}
+
+function updateCooldownUI() {
+  skills.forEach((s, i) => {
+    const cdEl = document.getElementById(`cd-${i}`);
+    if (s.curCd > 0) {
+      cdEl.style.display = 'flex';
+      cdEl.textContent = s.curCd.toFixed(1);
+    } else {
+      cdEl.style.display = 'none';
+    }
+  });
+}
+
+function toggleModal(id) {
+  const el = document.getElementById(id);
+  const isOpen = el.classList.contains('open');
+  document.querySelectorAll('.modal-panel').forEach(m => m.classList.remove('open'));
+  if (!isOpen) {
+    renderModals();
+    el.classList.add('open');
+  }
+}
+
+function renderModals() {
+  document.getElementById('modal-sp').textContent = player.sp;
+  const skList = document.getElementById('skill-list');
+  skList.innerHTML = skills.map((s, i) => `
+    <div class="list-item">
+      <div class="item-info">
+        <h4>${s.icon} ${s.name} [${s.key}] (Lv.${s.lv}/${s.maxLv})</h4>
+        <p>${s.desc} (MP ${s.mpCost})</p>
+      </div>
+      <button class="btn-action" onclick="upgradeSkill(${i})" ${player.sp <= 0 || s.lv >= s.maxLv ? 'disabled' : ''}>
+        ${s.lv === 0 ? '습득 (+1)' : '강화 (+1)'}
+      </button>
+    </div>
+  `).join('');
+
+  const crList = document.getElementById('craft-list');
+  crList.innerHTML = recipes.map((r, i) => {
+    const canCraft = !r.crafted &&
+      player.mats.wood >= r.cost.wood &&
+      player.mats.iron >= r.cost.iron &&
+      player.mats.leather >= r.cost.leather;
+    const statTxt = r.type === 'weapon' ? `공격력 +${r.atk}` : `방어력 +${r.def}, 최대체력 +${r.hp}`;
+    return `
+      <div class="list-item">
+        <div class="item-info">
+          <h4>${r.name} <span style="color:#69db7c; font-size:12px;">(${statTxt})</span></h4>
+          <p>필요 재료: 목재 ${r.cost.wood} / 철광석 ${r.cost.iron} / 가죽 ${r.cost.leather}</p>
+        </div>
+        <button class="btn-action craft" onclick="craftItem(${i})" ${!canCraft ? 'disabled' : ''}>
+          ${r.crafted ? '장착 완료' : '제작하기'}
+        </button>
+      </div>
+    `;
+  }).join('');
+
+  const mapList = document.getElementById('map-list');
+  mapList.innerHTML = zones.map((z, i) => `
+    <div class="list-item">
+      <div class="item-info">
+        <h4>📍 ${z.name} <span style="color:#ffd43b; font-size:12px;">(권장 Lv.${z.recLv})</span></h4>
+        <p>${z.desc}</p>
+      </div>
+      <button class="btn-action" onclick="moveZone(${i})" ${currentZone === i ? 'disabled' : ''}>
+        ${currentZone === i ? '현재 위치' : '이동하기'}
+      </button>
+    </div>
+  `).join('');
+}
+
+function upgradeSkill(idx) {
+  const sk = skills[idx];
+  if (player.sp > 0 && sk.lv < sk.maxLv) {
+    player.sp--;
+    sk.lv++;
+    addLog(`📘 [${sk.name}] 스킬이 Lv.${sk.lv}로 상승했습니다!`, '#74c0fc');
+    updateUI();
+  }
+}
+
+function craftItem(idx) {
+  const r = recipes[idx];
+  if (r.crafted) return;
+  if (player.mats.wood >= r.cost.wood && player.mats.iron >= r.cost.iron && player.mats.leather >= r.cost.leather) {
+    player.mats.wood -= r.cost.wood;
+    player.mats.iron -= r.cost.iron;
+    player.mats.leather -= r.cost.leather;
+    r.crafted = true;
+    player.craftedCount++;
+
+    if (r.type === 'weapon') {
+      player.weaponAtk = Math.max(player.weaponAtk, r.atk);
+    } else {
+      player.armorDef += r.def;
+      player.maxHp += r.hp;
+      player.hp += r.hp;
+    }
+    addLog(`🔨 [${r.name}] 제작 및 장착 완료! 전투력이 상승했습니다.`, '#ffd43b');
+    updateUI();
+  }
+}
+
+function moveZone(idx) {
+  toggleModal('map-modal');
+  loadZone(idx);
+}
+</script>
+</body>
+</html>
