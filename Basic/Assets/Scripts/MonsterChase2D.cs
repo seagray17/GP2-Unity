@@ -9,7 +9,7 @@ public class MonsterChase2D : MonoBehaviour
 
     [Header("Chase Settings")]
     [SerializeField] private float chaseSpeed = 3.2f;
-    [SerializeField] private float detectionRange = 8f;
+    [SerializeField] private float detectionRange = 25f;
     [SerializeField] private float stopDistance = 0.8f;
 
     [Header("Visual (Optional)")]

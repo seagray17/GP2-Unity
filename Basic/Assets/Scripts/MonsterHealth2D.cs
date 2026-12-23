@@ -6,6 +6,7 @@ public class MonsterHealth2D : MonoBehaviour
     [Header("Health Settings")]
     [SerializeField] private int maxHp = 40;
     [SerializeField] private float hitFlashDuration = 0.08f;
+    [SerializeField] private float knockbackDamping = 10f;
 
     private int currentHp;
     private Rigidbody2D rb;
@@ -37,6 +38,14 @@ public class MonsterHealth2D : MonoBehaviour
         }
     }
 
+    private void FixedUpdate()
+    {
+        if (rb != null)
+        {
+            rb.linearVelocity = Vector2.Lerp(rb.linearVelocity, Vector2.zero, knockbackDamping * Time.fixedDeltaTime);
+        }
+    }
+
     public bool TakeDamage(int damage, Vector2 knockbackImpulse)
     {
         if (isDead)
@@ -45,9 +54,11 @@ public class MonsterHealth2D : MonoBehaviour
         }
 
         currentHp -= Mathf.Max(1, damage);
+        MusouVfx2D.SpawnHitSpark(transform.position, knockbackImpulse, new Color(1f, 0.72f, 0.25f, 1f));
 
         if (rb != null)
         {
+            rb.linearVelocity = Vector2.zero;
             rb.AddForce(knockbackImpulse, ForceMode2D.Impulse);
         }
 
@@ -60,6 +71,7 @@ public class MonsterHealth2D : MonoBehaviour
         if (currentHp <= 0)
         {
             isDead = true;
+            MusouVfx2D.SpawnDeathBurst(transform.position, new Color(1f, 0.35f, 0.25f, 0.95f));
             Destroy(gameObject);
             return true;
         }

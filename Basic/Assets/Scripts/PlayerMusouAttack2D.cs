@@ -22,6 +22,14 @@ public class PlayerMusouAttack2D : MonoBehaviour
     [SerializeField] private float gaugePerHit = 4f;
     [SerializeField] private float gaugePerKill = 12f;
 
+    [Header("Impact Feedback (Camera Shake & Hitstop)")]
+    [SerializeField] private float slashShakeIntensity = 0.1f;
+    [SerializeField] private float slashShakeDuration = 0.08f;
+    [SerializeField] private float slashHitstopDuration = 0.028f;
+    [SerializeField] private float musouShakeIntensity = 0.34f;
+    [SerializeField] private float musouShakeDuration = 0.28f;
+    [SerializeField] private float musouHitstopDuration = 0.085f;
+
     [Header("Target Filter")]
     [SerializeField] private LayerMask enemyLayer = ~0;
 
@@ -107,7 +115,13 @@ public class PlayerMusouAttack2D : MonoBehaviour
 
         nextSlashTime = Time.time + slashCooldown;
         slashFlashTimer = flashDuration;
-        ExecuteAreaAttack(slashRange, slashDamage, knockbackForce);
+        MusouVfx2D.SpawnSlashRing(transform.position, slashRange, new Color(1f, 0.85f, 0.2f, 0.95f), flashDuration);
+        int hitCount = ExecuteAreaAttack(slashRange, slashDamage, knockbackForce);
+        if (hitCount > 0)
+        {
+            MusouVfx2D.TriggerCameraShake(slashShakeIntensity, slashShakeDuration);
+            MusouVfx2D.TriggerHitstop(slashHitstopDuration);
+        }
     }
 
     private void OnMusouPerformed(InputAction.CallbackContext context)
@@ -119,11 +133,15 @@ public class PlayerMusouAttack2D : MonoBehaviour
 
         currentMusouGauge = 0f;
         musouFlashTimer = flashDuration * 2f;
+        MusouVfx2D.SpawnMusouShockwave(transform.position, musouRadius, new Color(0.2f, 0.92f, 1f, 1f), flashDuration * 2.4f);
+        MusouVfx2D.TriggerCameraShake(musouShakeIntensity, musouShakeDuration);
+        MusouVfx2D.TriggerHitstop(musouHitstopDuration);
         ExecuteAreaAttack(musouRadius, musouDamage, musouKnockbackForce);
     }
 
-    private void ExecuteAreaAttack(float radius, int damage, float pushForce)
+    private int ExecuteAreaAttack(float radius, int damage, float pushForce)
     {
+        int hitCount = 0;
         Collider2D[] hits = Physics2D.OverlapCircleAll(transform.position, radius, enemyLayer);
         for (int i = 0; i < hits.Length; i++)
         {
@@ -146,12 +164,15 @@ public class PlayerMusouAttack2D : MonoBehaviour
             }
 
             bool killed = health.TakeDamage(damage, direction * pushForce);
+            hitCount++;
             AddGauge(killed ? gaugePerKill : gaugePerHit);
             if (killed)
             {
                 killCount++;
             }
         }
+
+        return hitCount;
     }
 
     private void AddGauge(float amount)

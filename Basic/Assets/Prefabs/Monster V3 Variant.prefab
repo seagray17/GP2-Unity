@@ -62,15 +62,15 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 2241847452440145387, guid: f91f01e1074871f4ca0d96268fd25481, type: 3}
       propertyPath: chaseSpeed
-      value: 1
+      value: 3
       objectReference: {fileID: 0}
     - target: {fileID: 2241847452440145387, guid: f91f01e1074871f4ca0d96268fd25481, type: 3}
       propertyPath: stopDistance
-      value: 100
+      value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 2241847452440145387, guid: f91f01e1074871f4ca0d96268fd25481, type: 3}
       propertyPath: detectionRange
-      value: 100
+      value: 10
       objectReference: {fileID: 0}
     - target: {fileID: 4688124383807436284, guid: f91f01e1074871f4ca0d96268fd25481, type: 3}
       propertyPath: m_Color.b
@@ -111,3 +111,4 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::MonsterHealth2D
   maxHp: 40
   hitFlashDuration: 0.08
+  knockbackDamping: 10
