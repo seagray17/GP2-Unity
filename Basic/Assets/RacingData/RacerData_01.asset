@@ -13,26 +13,26 @@ MonoBehaviour:
   m_Name: RacerData_01
   m_EditorClassIdentifier: Assembly-CSharp::RacerData
   carName: Player-01
-  isPlayerControlled: 1
+  isPlayerControlled: 0
   shapeType: 2
   bodyColor: {r: 1, g: 0.9, b: 0.12, a: 1}
   bodyScale: {x: 1.05, y: 1.35}
   startLineOffset: 5.85
   laneOffset: -2.7
-  collisionRadius: 0.72
-  baseTurnSpeed: 135
+  collisionRadius: 0.55
+  baseTurnSpeed: 195
   turnSpeedRandomOffset: {x: -6, y: 6}
   baseDriftAbility: 0.65
   driftAbilityRandomOffset: {x: -0.06, y: 0.06}
   driftAbilityClamp: {x: 0.2, y: 1}
-  baseMaxSpeed: 33
+  baseMaxSpeed: 55
   maxSpeedRandomOffset: {x: -2, y: 2.5}
-  maxFuelRandomRange: {x: 95, y: 120}
-  startSpeedRandomRange: {x: 2, y: 7}
-  acceleration: 14
+  maxFuelRandomRange: {x: 9999, y: 9999}
+  startSpeedRandomRange: {x: 25, y: 25}
+  acceleration: 32
   driftCurvatureThreshold: 0.62
   driftSpeedRatio: 0.55
-  baseFuelBurn: 1.25
-  speedFuelBurnFactor: 1.9
-  driftFuelBurnMultiplier: 1.2
+  baseFuelBurn: 0
+  speedFuelBurnFactor: 0
+  driftFuelBurnMultiplier: 0
   emptyFuelDeceleration: 7.2

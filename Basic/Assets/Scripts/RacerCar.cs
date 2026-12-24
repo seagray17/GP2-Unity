@@ -1,8 +1,11 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 public class RacerCar : MonoBehaviour
 {
+    private static readonly List<RacerCar> ActiveCars = new List<RacerCar>();
+
     public RacerData data;
 
     public string carName = "Racer-01";
@@ -25,7 +28,10 @@ public class RacerCar : MonoBehaviour
     private float baseDriftAbility;
     private float baseMaxSpeed;
     private float trackAngle = 0f;
+    private float splineProgress = 0f;
+    private float bumpLateralOffset = 0f;
     private float prevAngle = 0f;
+    private int prevSplineIdx = 0;
     private float driftCurvatureThreshold = 0.65f;
     private float driftSpeedRatio = 0.55f;
     private float baseFuelBurn = 1.4f;
@@ -35,9 +41,31 @@ public class RacerCar : MonoBehaviour
     private int lapCount = 1;
 
     private Vector2 velocity2D = Vector2.zero;
+    private SplineTrack2D cachedSpline;
+    private RaceTrack2D cachedEllipse;
     private InputAction throttleAction;
     private InputAction steerAction;
     private InputAction driftAction;
+
+    void OnEnable()
+    {
+        if (!ActiveCars.Contains(this))
+        {
+            ActiveCars.Add(this);
+        }
+    }
+
+    void OnDisable()
+    {
+        ActiveCars.Remove(this);
+    }
+
+    void OnDestroy()
+    {
+        if (throttleAction != null) { throttleAction.Disable(); throttleAction.Dispose(); }
+        if (steerAction != null) { steerAction.Disable(); steerAction.Dispose(); }
+        if (driftAction != null) { driftAction.Disable(); driftAction.Dispose(); }
+    }
 
     void Start()
     {
@@ -136,48 +164,46 @@ public class RacerCar : MonoBehaviour
         sr.sortingOrder = isPlayerControlled ? 8 : 5;
         transform.localScale = new Vector3(bodyScale.x, bodyScale.y, 1f);
 
-        CircleCollider2D col = GetComponent<CircleCollider2D>();
-        if (col == null)
-        {
-            col = gameObject.AddComponent<CircleCollider2D>();
-        }
-        col.radius = collisionRadius * 0.55f;
-
-        Rigidbody2D rb = GetComponent<Rigidbody2D>();
-        if (rb == null)
-        {
-            rb = gameObject.AddComponent<Rigidbody2D>();
-        }
-        rb.bodyType = RigidbodyType2D.Kinematic;
-        rb.useFullKinematicContacts = true;
-        rb.gravityScale = 0f;
-
         turnSpeed = baseTurnSpeed;
         driftAbility = baseDriftAbility;
         maxSpeed = baseMaxSpeed;
 
-        Vector2 trackCenter = Vector2.zero;
-        float rx = 23f + laneOffset;
-        float ry = 14f + laneOffset;
-        RaceTrack2D track = Object.FindObjectOfType<RaceTrack2D>();
-        if (track != null)
+        cachedSpline = Object.FindFirstObjectByType<SplineTrack2D>();
+        cachedEllipse = Object.FindFirstObjectByType<RaceTrack2D>();
+
+        if (cachedSpline != null && cachedSpline.isActiveAndEnabled)
         {
-            trackCenter = new Vector2(track.transform.position.x, track.transform.position.y);
-            rx = (track.outerRadiusX + track.innerRadiusX) * 0.5f + laneOffset;
-            ry = (track.outerRadiusY + track.innerRadiusY) * 0.5f + laneOffset;
+            splineProgress = Mathf.Repeat(startLineOffset * 0.012f, 1f);
+            cachedSpline.GetPointOnTrack(splineProgress, laneOffset, out Vector2 startPos, out Vector2 tangent);
+            transform.position = new Vector3(startPos.x, startPos.y, 0f);
+            float heading = Mathf.Atan2(tangent.y, tangent.x) * Mathf.Rad2Deg - 90f;
+            transform.rotation = Quaternion.Euler(0f, 0f, heading);
+            velocity2D = tangent * speed;
         }
+        else
+        {
+            Vector2 trackCenter = Vector2.zero;
+            float rx = 23f + laneOffset;
+            float ry = 14f + laneOffset;
+            if (cachedEllipse != null)
+            {
+                trackCenter = new Vector2(cachedEllipse.transform.position.x, cachedEllipse.transform.position.y);
+                rx = (cachedEllipse.outerRadiusX + cachedEllipse.innerRadiusX) * 0.5f + laneOffset;
+                ry = (cachedEllipse.outerRadiusY + cachedEllipse.innerRadiusY) * 0.5f + laneOffset;
+            }
 
-        trackAngle = startLineOffset / Mathf.Max(ry, 1f);
-        prevAngle = trackAngle;
+            trackAngle = startLineOffset / Mathf.Max(ry, 1f);
+            prevAngle = trackAngle;
 
-        float px = trackCenter.x + Mathf.Cos(trackAngle) * rx;
-        float py = trackCenter.y + Mathf.Sin(trackAngle) * ry;
-        transform.position = new Vector3(px, py, 0f);
+            float px = trackCenter.x + Mathf.Cos(trackAngle) * rx;
+            float py = trackCenter.y + Mathf.Sin(trackAngle) * ry;
+            transform.position = new Vector3(px, py, 0f);
 
-        Vector2 tangent = new Vector2(-Mathf.Sin(trackAngle) * rx, Mathf.Cos(trackAngle) * ry).normalized;
-        float heading = Mathf.Atan2(tangent.y, tangent.x) * Mathf.Rad2Deg - 90f;
-        transform.rotation = Quaternion.Euler(0f, 0f, heading);
-        velocity2D = tangent * speed;
+            Vector2 tangent = new Vector2(-Mathf.Sin(trackAngle) * rx, Mathf.Cos(trackAngle) * ry).normalized;
+            float heading = Mathf.Atan2(tangent.y, tangent.x) * Mathf.Rad2Deg - 90f;
+            transform.rotation = Quaternion.Euler(0f, 0f, heading);
+            velocity2D = tangent * speed;
+        }
 
         if (isPlayerControlled)
         {
@@ -211,23 +237,143 @@ public class RacerCar : MonoBehaviour
     void Update()
     {
         float dt = Time.deltaTime;
+        bumpLateralOffset = Mathf.MoveTowards(bumpLateralOffset, 0f, 3.2f * dt);
+        bool useSpline = cachedSpline != null && cachedSpline.isActiveAndEnabled && cachedSpline.sampledPoints != null && cachedSpline.sampledPoints.Length >= 4;
+
+        if (useSpline)
+        {
+            UpdateOnSpline(dt);
+        }
+        else
+        {
+            UpdateOnEllipse(dt);
+        }
+
+        ResolveCarCollisions();
+    }
+
+    private void UpdateOnSpline(float dt)
+    {
+        if (isPlayerControlled)
+        {
+            float throttle = throttleAction != null ? throttleAction.ReadValue<float>() : 0f;
+            float steer = steerAction != null ? steerAction.ReadValue<float>() : 0f;
+            bool isDrifting = driftAction != null && driftAction.IsPressed() && velocity2D.magnitude > 4f;
+
+            Vector3 forward3 = transform.up;
+            Vector3 right3 = transform.right;
+            Vector3 vel3 = new Vector3(velocity2D.x, velocity2D.y, 0f);
+
+            float forwardSpeed = Vector3.Dot(vel3, forward3);
+            float lateralSpeed = Vector3.Dot(vel3, right3);
+
+            if (fuel > 0f)
+            {
+                float targetMax = isDrifting ? baseMaxSpeed * (0.82f + 0.18f * driftAbility) : baseMaxSpeed;
+                if (throttle > 0.01f)
+                {
+                    forwardSpeed = Mathf.Min(forwardSpeed + acceleration * 1.45f * throttle * dt, targetMax);
+                }
+                else if (throttle < -0.01f)
+                {
+                    forwardSpeed = Mathf.Max(forwardSpeed + acceleration * 1.35f * throttle * dt, -baseMaxSpeed * 0.4f);
+                }
+                else
+                {
+                    forwardSpeed = Mathf.MoveTowards(forwardSpeed, 0f, 5.5f * dt);
+                }
+
+                float fuelBurn = (baseFuelBurn * 0.7f + (Mathf.Abs(forwardSpeed) / Mathf.Max(baseMaxSpeed, 1f)) * speedFuelBurnFactor) * (isDrifting ? driftFuelBurnMultiplier : 1.0f);
+                fuel = Mathf.Max(0f, fuel - fuelBurn * dt);
+            }
+            else
+            {
+                forwardSpeed = Mathf.MoveTowards(forwardSpeed, 0f, emptyFuelDeceleration * dt);
+            }
+
+            turnSpeed = baseTurnSpeed * (isDrifting ? (1.15f + 0.45f * driftAbility) : 1.0f);
+            float speedFactor = Mathf.Clamp01(Mathf.Abs(forwardSpeed) / 5f);
+            float reverseSign = forwardSpeed >= -0.1f ? 1f : -1f;
+            float yawDelta = -steer * turnSpeed * reverseSign * speedFactor * dt;
+            transform.rotation = Quaternion.Euler(0f, 0f, transform.eulerAngles.z + yawDelta);
+
+            float grip = isDrifting ? Mathf.Lerp(2.2f, 4.8f, 1f - driftAbility) : Mathf.Lerp(8.5f, 12.5f, driftAbility);
+            lateralSpeed = Mathf.Lerp(lateralSpeed, 0f, Mathf.Clamp01(grip * dt));
+
+            Vector3 combinedVel3 = transform.up * forwardSpeed + transform.right * lateralSpeed;
+            velocity2D = new Vector2(combinedVel3.x, combinedVel3.y);
+            speed = velocity2D.magnitude;
+
+            Vector2 pos2 = new Vector2(transform.position.x, transform.position.y) + velocity2D * dt;
+            int idx = cachedSpline.FindClosestSample(pos2, out Vector2 centerPt, out Vector2 _, out Vector2 normal);
+            float signedOffset = Vector2.Dot(pos2 - centerPt, normal);
+            float maxOffset = Mathf.Max(1.0f, cachedSpline.roadWidth * 0.5f - collisionRadius);
+            if (Mathf.Abs(signedOffset) > maxOffset)
+            {
+                float sign = Mathf.Sign(signedOffset);
+                pos2 = centerPt + normal * (sign * maxOffset);
+                float outDot = Vector2.Dot(velocity2D, normal * sign);
+                if (outDot > 0f)
+                {
+                    velocity2D -= (normal * sign) * outDot * 1.15f;
+                }
+            }
+
+            transform.position = new Vector3(pos2.x, pos2.y, 0f);
+            int total = cachedSpline.sampledPoints.Length;
+            if (prevSplineIdx > total * 3 / 4 && idx < total / 4)
+            {
+                lapCount += 1;
+            }
+            prevSplineIdx = idx;
+        }
+        else
+        {
+            if (fuel > 0f)
+            {
+                speed = Mathf.MoveTowards(speed, baseMaxSpeed, acceleration * dt);
+                float fuelBurn = baseFuelBurn + (speed / Mathf.Max(baseMaxSpeed, 1f)) * speedFuelBurnFactor;
+                fuel = Mathf.Max(0f, fuel - fuelBurn * dt);
+            }
+            else
+            {
+                speed = Mathf.Max(0f, speed - emptyFuelDeceleration * dt);
+            }
+
+            float approxLength = Mathf.Max(40f, cachedSpline.sampledPoints.Length * 0.55f);
+            float prevProg = splineProgress;
+            splineProgress = Mathf.Repeat(splineProgress + (speed * dt) / approxLength, 1f);
+            if (splineProgress < prevProg)
+            {
+                lapCount += 1;
+            }
+
+            cachedSpline.GetPointOnTrack(splineProgress, laneOffset + bumpLateralOffset, out Vector2 pos2, out Vector2 tangent);
+            transform.position = new Vector3(pos2.x, pos2.y, 0f);
+            float heading = Mathf.Atan2(tangent.y, tangent.x) * Mathf.Rad2Deg - 90f;
+            transform.rotation = Quaternion.Euler(0f, 0f, heading);
+            velocity2D = tangent * speed;
+        }
+    }
+
+    private void UpdateOnEllipse(float dt)
+    {
         Vector2 trackCenter = Vector2.zero;
         float outerRx = 28f;
         float outerRy = 18f;
         float innerRx = 18f;
         float innerRy = 10f;
-        RaceTrack2D track = Object.FindObjectOfType<RaceTrack2D>();
-        if (track != null)
+        if (cachedEllipse != null)
         {
-            trackCenter = new Vector2(track.transform.position.x, track.transform.position.y);
-            outerRx = track.outerRadiusX;
-            outerRy = track.outerRadiusY;
-            innerRx = track.innerRadiusX;
-            innerRy = track.innerRadiusY;
+            trackCenter = new Vector2(cachedEllipse.transform.position.x, cachedEllipse.transform.position.y);
+            outerRx = cachedEllipse.outerRadiusX;
+            outerRy = cachedEllipse.outerRadiusY;
+            innerRx = cachedEllipse.innerRadiusX;
+            innerRy = cachedEllipse.innerRadiusY;
         }
 
-        float rx = (outerRx + innerRx) * 0.5f + laneOffset;
-        float ry = (outerRy + innerRy) * 0.5f + laneOffset;
+        float rx = (outerRx + innerRx) * 0.5f + laneOffset + bumpLateralOffset;
+        float ry = (outerRy + innerRy) * 0.5f + laneOffset + bumpLateralOffset;
 
         if (isPlayerControlled)
         {
@@ -241,8 +387,7 @@ public class RacerCar : MonoBehaviour
 
             float forwardSpeed = Vector3.Dot(vel3, forward3);
             float lateralSpeed = Vector3.Dot(vel3, right3);
-            Vector3 velCross = Vector3.Cross(forward3, vel3);
-            float crossSlipZ = velCross.z;
+            float crossSlipZ = Vector3.Cross(forward3, vel3).z;
 
             if (fuel > 0f)
             {
@@ -284,12 +429,10 @@ public class RacerCar : MonoBehaviour
             float yawDelta = (-steer * turnSpeed * (1f + counterSteerBonus) * reverseSign * speedFactor * dt) + assistDeg;
             transform.rotation = Quaternion.Euler(0f, 0f, transform.eulerAngles.z + yawDelta);
 
-            Vector3 newForward3 = transform.up;
-            Vector3 newRight3 = transform.right;
             float grip = isDrifting ? Mathf.Lerp(2.2f, 4.8f, 1f - driftAbility) : Mathf.Lerp(8.5f, 12.5f, driftAbility);
             lateralSpeed = Mathf.Lerp(lateralSpeed, 0f, Mathf.Clamp01(grip * dt));
 
-            Vector3 combinedVel3 = newForward3 * forwardSpeed + newRight3 * lateralSpeed;
+            Vector3 combinedVel3 = transform.up * forwardSpeed + transform.right * lateralSpeed;
             velocity2D = new Vector2(combinedVel3.x, combinedVel3.y);
             speed = velocity2D.magnitude;
 
@@ -304,7 +447,7 @@ public class RacerCar : MonoBehaviour
                 float outwardDot = Vector2.Dot(velocity2D, wallNormal);
                 if (outwardDot > 0f)
                 {
-                    velocity2D -= wallNormal * outwardDot * 1.25f;
+                    velocity2D -= wallNormal * outwardDot * 1.15f;
                 }
             }
 
@@ -317,20 +460,14 @@ public class RacerCar : MonoBehaviour
                 float inwardDot = Vector2.Dot(velocity2D, innerNormal);
                 if (inwardDot < 0f)
                 {
-                    velocity2D -= innerNormal * inwardDot * 1.25f;
+                    velocity2D -= innerNormal * inwardDot * 1.15f;
                 }
             }
 
             transform.position = new Vector3(pos2.x, pos2.y, 0f);
             float curAngle = Mathf.Atan2(rel.y / Mathf.Max(ry, 1f), rel.x / Mathf.Max(rx, 1f));
-            if (curAngle < 0f)
-            {
-                curAngle += Mathf.PI * 2f;
-            }
-            if (prevAngle > Mathf.PI * 1.5f && curAngle < Mathf.PI * 0.5f)
-            {
-                lapCount += 1;
-            }
+            if (curAngle < 0f) curAngle += Mathf.PI * 2f;
+            if (prevAngle > Mathf.PI * 1.5f && curAngle < Mathf.PI * 0.5f) lapCount += 1;
             prevAngle = curAngle;
         }
         else
@@ -341,14 +478,9 @@ public class RacerCar : MonoBehaviour
             if (fuel > 0f)
             {
                 float targetMax = isDrifting ? baseMaxSpeed * (0.78f + 0.2f * driftAbility) : baseMaxSpeed;
-                if (speed < targetMax)
-                {
-                    speed = Mathf.Min(speed + acceleration * dt, targetMax);
-                }
-                else
-                {
-                    speed = Mathf.Max(speed - 6f * dt, targetMax);
-                }
+                speed = speed < targetMax
+                    ? Mathf.Min(speed + acceleration * dt, targetMax)
+                    : Mathf.Max(speed - 6f * dt, targetMax);
 
                 float fuelBurn = (baseFuelBurn + (speed / Mathf.Max(baseMaxSpeed, 1f)) * speedFuelBurnFactor) * (isDrifting ? driftFuelBurnMultiplier : 1.0f);
                 fuel = Mathf.Max(0f, fuel - fuelBurn * dt);
@@ -384,12 +516,14 @@ public class RacerCar : MonoBehaviour
             transform.rotation = Quaternion.Euler(0f, 0f, heading);
             velocity2D = new Vector2(dx, dy).normalized * speed;
         }
+    }
 
-        RacerCar[] allCars = Object.FindObjectsOfType<RacerCar>();
+    private void ResolveCarCollisions()
+    {
         Vector2 myPos = new Vector2(transform.position.x, transform.position.y);
-        for (int i = 0; i < allCars.Length; i++)
+        for (int i = 0; i < ActiveCars.Count; i++)
         {
-            RacerCar other = allCars[i];
+            RacerCar other = ActiveCars[i];
             if (other == null || other == this || other.GetInstanceID() < GetInstanceID())
             {
                 continue;
@@ -403,7 +537,7 @@ public class RacerCar : MonoBehaviour
             if (dist < minDist)
             {
                 Vector2 normal = dist > 0.0001f ? (delta / dist) : new Vector2(transform.right.x, transform.right.y);
-                float overlap = minDist - dist;
+                float overlap = (minDist - dist) + 0.02f;
                 Vector2 push = normal * (overlap * 0.5f);
 
                 myPos -= push;
@@ -411,17 +545,34 @@ public class RacerCar : MonoBehaviour
                 transform.position = new Vector3(myPos.x, myPos.y, 0f);
                 other.transform.position = new Vector3(otherPos.x, otherPos.y, 0f);
 
+                if (!isPlayerControlled)
+                {
+                    bumpLateralOffset = Mathf.Clamp(bumpLateralOffset - 0.55f, -2.5f, 2.5f);
+                }
+                if (!other.isPlayerControlled)
+                {
+                    other.bumpLateralOffset = Mathf.Clamp(other.bumpLateralOffset + 0.55f, -2.5f, 2.5f);
+                }
+
                 Vector2 relVel = other.velocity2D - velocity2D;
                 float approachDot = Vector2.Dot(relVel, normal);
                 if (approachDot < 0f)
                 {
-                    float restitution = 0.55f;
+                    float restitution = 0.65f;
                     float impulse = -(1f + restitution) * approachDot * 0.5f;
                     velocity2D -= normal * impulse;
                     other.velocity2D += normal * impulse;
 
-                    speed = Mathf.Max(0f, velocity2D.magnitude * 0.94f);
-                    other.speed = Mathf.Max(0f, other.velocity2D.magnitude * 0.94f);
+                    float myForwardKeep = Mathf.Max(speed * 0.72f, 3.5f);
+                    float otherForwardKeep = Mathf.Max(other.speed * 0.72f, 3.5f);
+
+                    Vector2 myDir = velocity2D.sqrMagnitude > 0.01f ? velocity2D.normalized : (Vector2)transform.up;
+                    Vector2 otherDir = other.velocity2D.sqrMagnitude > 0.01f ? other.velocity2D.normalized : (Vector2)other.transform.up;
+
+                    speed = Mathf.Max(velocity2D.magnitude, myForwardKeep);
+                    other.speed = Mathf.Max(other.velocity2D.magnitude, otherForwardKeep);
+                    velocity2D = myDir * speed;
+                    other.velocity2D = otherDir * other.speed;
                 }
             }
         }

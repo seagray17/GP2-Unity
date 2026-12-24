@@ -12,15 +12,8 @@ public class RacerPrefabSimulationEditor : EditorWindow
 
     private GameObject trackPrefab;
     private GameObject[] racerPrefabs = new GameObject[RacerCount];
+    private bool useSplineTrack = true;
     private Vector2 scrollPos;
-
-    void Start()
-    {
-    }
-
-    void Update()
-    {
-    }
 
     [MenuItem("Tools/2D 레이싱 SO 및 프리팹 시뮬레이션 창")]
     public static void OpenWindow()
@@ -209,7 +202,7 @@ public class RacerPrefabSimulationEditor : EditorWindow
             CreateOrUpdatePrefabs();
         }
 
-        string[] legacyNames = { "RaceTrack2D", "Player-01", "Alpha-01", "Beta-02", "Gamma-03", "RacerAlpha", "RacerBeta", "RacerGamma" };
+        string[] legacyNames = { "RaceTrack2D", "SplineTrack2D", "Player-01", "Alpha-01", "Beta-02", "Gamma-03", "RacerAlpha", "RacerBeta", "RacerGamma" };
         for (int i = 0; i < legacyNames.Length; i++)
         {
             GameObject existing = GameObject.Find(legacyNames[i]);
@@ -234,10 +227,21 @@ public class RacerPrefabSimulationEditor : EditorWindow
             }
         }
 
-        GameObject trackInstance = (GameObject)PrefabUtility.InstantiatePrefab(trackPrefab);
-        Undo.RegisterCreatedObjectUndo(trackInstance, "Spawn RaceTrack2D Prefab");
-        trackInstance.name = "RaceTrack2D";
-        trackInstance.transform.position = Vector3.zero;
+        if (useSplineTrack)
+        {
+            GameObject splineObj = new GameObject("SplineTrack2D");
+            Undo.RegisterCreatedObjectUndo(splineObj, "Spawn SplineTrack2D");
+            SplineTrack2D spline = splineObj.AddComponent<SplineTrack2D>();
+            spline.randomizeOnRKey = true;
+            spline.RebuildTrack();
+        }
+        else
+        {
+            GameObject trackInstance = (GameObject)PrefabUtility.InstantiatePrefab(trackPrefab);
+            Undo.RegisterCreatedObjectUndo(trackInstance, "Spawn RaceTrack2D Prefab");
+            trackInstance.name = "RaceTrack2D";
+            trackInstance.transform.position = Vector3.zero;
+        }
 
         GameObject firstCar = null;
         for (int i = 0; i < RacerCount; i++)
@@ -269,44 +273,76 @@ public class RacerPrefabSimulationEditor : EditorWindow
 
     void OnGUI()
     {
+        bool runData = false;
+        bool runPrefabs = false;
+        bool runSpawn = false;
+        bool runAll = false;
+
         scrollPos = EditorGUILayout.BeginScrollView(scrollPos);
-
-        EditorGUILayout.LabelField("단일 RacerCar ScriptableObject & 프리팹 (플레이어 1 + AI 9)", EditorStyles.boldLabel);
-        EditorGUILayout.Space(6);
-
-        trackData = (RaceTrackData)EditorGUILayout.ObjectField("Track SO", trackData, typeof(RaceTrackData), false);
-        trackPrefab = (GameObject)EditorGUILayout.ObjectField("Track 프리팹", trackPrefab, typeof(GameObject), false);
-
-        EditorGUILayout.Space(6);
-
-        for (int i = 0; i < RacerCount; i++)
+        try
         {
-            string num = (i + 1).ToString("00");
-            string label = i == 0 ? "Player 01" : ("Racer " + num);
-            racerDatas[i] = (RacerData)EditorGUILayout.ObjectField(label + " SO", racerDatas[i], typeof(RacerData), false);
-            racerPrefabs[i] = (GameObject)EditorGUILayout.ObjectField(label + " 프리팹", racerPrefabs[i], typeof(GameObject), false);
+            EditorGUILayout.LabelField("단일 RacerCar ScriptableObject & 프리팹 (플레이어 1 + AI 9)", EditorStyles.boldLabel);
+            EditorGUILayout.Space(6);
+
+            useSplineTrack = EditorGUILayout.Toggle("스플라인 트랙 사용 (R키 재생성)", useSplineTrack);
+            trackData = (RaceTrackData)EditorGUILayout.ObjectField("Track SO", trackData, typeof(RaceTrackData), false);
+            trackPrefab = (GameObject)EditorGUILayout.ObjectField("Track 프리팹", trackPrefab, typeof(GameObject), false);
+
+            EditorGUILayout.Space(6);
+
+            for (int i = 0; i < RacerCount; i++)
+            {
+                string num = (i + 1).ToString("00");
+                string label = i == 0 ? "Player 01" : ("Racer " + num);
+                racerDatas[i] = (RacerData)EditorGUILayout.ObjectField(label + " SO", racerDatas[i], typeof(RacerData), false);
+                racerPrefabs[i] = (GameObject)EditorGUILayout.ObjectField(label + " 프리팹", racerPrefabs[i], typeof(GameObject), false);
+            }
+
+            EditorGUILayout.Space(10);
+
+            if (GUILayout.Button("1. ScriptableObject 에셋 생성/갱신 (트랙 + 10대)", GUILayout.Height(28)))
+            {
+                runData = true;
+            }
+
+            if (GUILayout.Button("2. SO 연결된 프리팹 생성/갱신 (트랙 + 10대)", GUILayout.Height(28)))
+            {
+                runPrefabs = true;
+            }
+
+            if (GUILayout.Button("3. 트랙(0,0,0) + 차량 10대 씬 배치", GUILayout.Height(28)))
+            {
+                runSpawn = true;
+            }
+
+            EditorGUILayout.Space(6);
+
+            if (GUILayout.Button("전체 자동 실행 (SO + 프리팹 + 배치 + Play)", GUILayout.Height(34)))
+            {
+                runAll = true;
+            }
+        }
+        finally
+        {
+            EditorGUILayout.EndScrollView();
         }
 
-        EditorGUILayout.Space(10);
-
-        if (GUILayout.Button("1. ScriptableObject 에셋 생성/갱신 (트랙 + 10대)", GUILayout.Height(28)))
+        if (runData)
         {
             CreateOrUpdateDataAssets();
+            GUIUtility.ExitGUI();
         }
-
-        if (GUILayout.Button("2. SO 연결된 프리팹 생성/갱신 (트랙 + 10대)", GUILayout.Height(28)))
+        else if (runPrefabs)
         {
             CreateOrUpdatePrefabs();
+            GUIUtility.ExitGUI();
         }
-
-        if (GUILayout.Button("3. 트랙(0,0,0) + 차량 10대 씬 배치", GUILayout.Height(28)))
+        else if (runSpawn)
         {
             SpawnTrackAndPrefabs();
+            GUIUtility.ExitGUI();
         }
-
-        EditorGUILayout.Space(6);
-
-        if (GUILayout.Button("전체 자동 실행 (SO + 프리팹 + 배치 + Play)", GUILayout.Height(34)))
+        else if (runAll)
         {
             CreateOrUpdateDataAssets();
             CreateOrUpdatePrefabs();
@@ -315,8 +351,7 @@ public class RacerPrefabSimulationEditor : EditorWindow
             {
                 EditorApplication.isPlaying = true;
             }
+            GUIUtility.ExitGUI();
         }
-
-        EditorGUILayout.EndScrollView();
     }
 }
