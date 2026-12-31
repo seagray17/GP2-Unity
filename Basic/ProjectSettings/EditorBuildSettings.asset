@@ -6,17 +6,20 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
-    path: Assets/Scenes/TitleScene.unity
-    guid: b51aec6af9549d04fab33adb48154707
+    path: Assets/Scenes/TowerDefense/BootstrapScene.unity
+    guid: 9dd406f021aa6444093edf129dce2cf0
   - enabled: 1
-    path: Assets/Scenes/GameScene.unity
-    guid: 74a1437f693f96947bd968f891e84d75
+    path: Assets/Scenes/TowerDefense/TitleScene.unity
+    guid: 64c82e5c179988a478fd170ed1af326a
   - enabled: 1
-    path: Assets/Scenes/ResultScene.unity
-    guid: 2a2c0d49da4701a4989166c8a8d7ef0d
+    path: Assets/Scenes/TowerDefense/PlayScene.unity
+    guid: af6abaa654c7c1b40b3193e54615bb73
   - enabled: 1
-    path: Assets/Scenes/ShopScene.unity
-    guid: fcbbec713b31e184aa61d88205152d1d
+    path: Assets/Scenes/TowerDefense/ResultScene.unity
+    guid: d35edea497de9b04eb3ef1fa4f9d3593
+  - enabled: 1
+    path: Assets/Scenes/TowerDefense/UpgradeScene.unity
+    guid: 7bea9e1f8c3b15d49a0156a3cbbcee7e
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 2bcd2660ca9b64942af0de543d8d7100, type: 3}
   m_UseUCBPForAssetBundles: 0
